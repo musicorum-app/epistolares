@@ -66,48 +66,53 @@ extension UserScrobbles {
 
 extension TrackInfoResult {
     func toDTO(displayName: String, db: any Database) async throws -> TrackInfoResponseDTO {
-        let artistCover = try await artist.$cover.get(reload: true, on: db)
-        let artistTags = try await artist.$tags.get(reload: true, on: db)
+        async let artistCover = artist.$cover.get(reload: true, on: db)
+        async let artistTags = artist.$tags.get(reload: true, on: db)
+
+        async let albumCover = album?.$cover.get(reload: true, on: db)
+        async let albumTags = album?.$tags.get(reload: true, on: db)
+        async let albumTracks: [Track] = {
+            guard let album, let albumID = try? album.requireID() else { return [] }
+            return try await Track.query(on: db)
+                .filter(\.$album.$id == albumID)
+                .sort(\.$rank)
+                .all()
+        }()
+
+        async let trackCover = track.$cover.get(reload: true, on: db)
+        async let trackTags: [Tag] = track.id != nil ? track.$tags.get(reload: true, on: db) : []
+
         let artistDTO = EntityInfoDTO(
             id: try artist.requireID(),
             name: artist.name,
             listeners: artist.listeners,
             scrobbles: artist.scrobbles,
-            cover: artistCover.toCoverDTO(),
-            tags: artistTags.map { $0.name },
+            cover: try await artistCover.toCoverDTO(),
+            tags: try await artistTags.map { $0.name },
             userScrobbles: artistScrobbles?.toDTO()
         )
 
         var albumDTO: EntityInfoDTO?
         if let album {
-            let albumCover = try await album.$cover.get(reload: true, on: db)
-            let albumTags = try await album.$tags.get(reload: true, on: db)
-            let albumID = try album.requireID()
-            let albumTracks = try await Track.query(on: db)
-                .filter(\.$album.$id == albumID)
-                .sort(\.$rank)
-                .all()
             albumDTO = EntityInfoDTO(
-                id: albumID,
+                id: try album.requireID(),
                 name: album.name,
                 listeners: album.listeners,
                 scrobbles: album.scrobbles,
-                cover: albumCover.toCoverDTO(),
-                tags: albumTags.map { $0.name },
+                cover: (try await albumCover)?.toCoverDTO(),
+                tags: (try await albumTags)?.map { $0.name } ?? [],
                 userScrobbles: albumScrobbles?.toDTO(),
-                tracks: albumTracks.map { AlbumTrackDTO(id: $0.id ?? UUID(), name: $0.name, rank: $0.rank) }
+                tracks: try await albumTracks.map { AlbumTrackDTO(id: $0.id ?? UUID(), name: $0.name, rank: $0.rank) }
             )
         }
 
-        let trackCover = try await track.$cover.get(reload: true, on: db)
-        let trackTags = track.id != nil ? try await track.$tags.get(reload: true, on: db) : []
         let trackDTO = TrackEntityInfoDTO(
             id: track.id ?? UUID(),
             name: displayName,
             listeners: track.listeners,
             scrobbles: track.scrobbles,
-            cover: trackCover.toCoverDTO(),
-            tags: trackTags.map { $0.name },
+            cover: try await trackCover.toCoverDTO(),
+            tags: try await trackTags.map { $0.name },
             userScrobbles: trackScrobbles?.toTrackDTO()
         )
 

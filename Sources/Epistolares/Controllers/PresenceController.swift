@@ -4,6 +4,8 @@ import Vapor
 
 struct PresenceController: RouteCollection {
     static let staleAfter: TimeInterval = 120
+    // TODO: move to redis once we get there
+    private static let pushKeyCache = InMemoryCache<String, String>(ttl: 10 * 60)
 
     func boot(routes: any RoutesBuilder) throws {
         let group = routes.grouped("user", "presence")
@@ -75,9 +77,18 @@ struct PresenceController: RouteCollection {
 
     private func authenticate(req: Request, username: String) async throws {
         guard let token = req.headers.bearerAuthorization?.token else { throw Abort(.unauthorized) }
-        guard let key = try await UserPresenceKey.query(forUsername: username, on: req.db).first(), key.pushKey == token else {
+        let cacheKey = username.lowercased()
+
+        if let cachedPushKey = await Self.pushKeyCache.get(cacheKey) {
+            guard cachedPushKey == token else { throw Abort(.unauthorized) }
+            return
+        }
+
+        guard let key = try await UserPresenceKey.query(forUsername: username, on: req.db).first() else {
             throw Abort(.unauthorized)
         }
+        await Self.pushKeyCache.set(cacheKey, key.pushKey)
+        guard key.pushKey == token else { throw Abort(.unauthorized) }
     }
 
     private func decode<T: Decodable>(_ type: T.Type, from req: Request) throws -> T {

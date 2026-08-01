@@ -24,6 +24,9 @@ struct LastFMClient: LastFMClientProtocol, Sendable {
     let apiKey: String
     let apiSecret: String
 
+    // TODO: customize this via env?
+    private static let retryDelaysMs: [UInt64] = [150, 300]
+
     private func call<T: Decodable>(method: String, params: [String: String], as type: T.Type) async throws -> T {
         var query = params
         query["method"] = method
@@ -35,6 +38,21 @@ struct LastFMClient: LastFMClientProtocol, Sendable {
             Self.logger.debug("Last.fm \(method)", metadata: ["ms": .stringConvertible(start.elapsedMs)])
         }
 
+        let maxAttempt = Self.retryDelaysMs.count
+        for attempt in 0...maxAttempt {
+            do {
+                return try await attemptCall(method: method, query: query, as: type)
+            } catch {
+                let isTransient = (error as? LastFMError).map { if case .apiError(8, _) = $0 { true } else { false } } ?? true
+                guard isTransient, attempt < maxAttempt else { throw error }
+                Self.logger.warning("Last.fm \(method): retrying", metadata: ["attempt": .stringConvertible(attempt + 1)])
+                try await Task.sleep(nanoseconds: Self.retryDelaysMs[attempt] * 1_000_000)
+            }
+        }
+        preconditionFailure("loop should return or throw???")
+    }
+
+    private func attemptCall<T: Decodable>(method: String, query: [String: String], as type: T.Type) async throws -> T {
         let response = try await client.get(URI(string: Self.baseURL)) { req in
             try req.query.encode(query)
         }

@@ -1,10 +1,30 @@
 import Foundation
+import Vapor
 
 enum LastFMError: Error {
     case notFound
     case apiError(code: Int, message: String)
     case invalidResponse
     case unauthorized
+}
+
+extension LastFMError: AbortError {
+    var status: HTTPResponseStatus {
+        switch self {
+        case .notFound: return .notFound
+        case .unauthorized: return .unauthorized
+        case .invalidResponse, .apiError: return .badGateway
+        }
+    }
+
+    var reason: String {
+        switch self {
+        case .notFound: return "Not found"
+        case .unauthorized: return "Unauthorized"
+        case .invalidResponse: return "Last.fm returned an invalid response"
+        case .apiError(_, let message): return "Last.fm error: \(message)"
+        }
+    }
 }
 
 struct LFMErrorResponse: Decodable {
