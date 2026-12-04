@@ -46,16 +46,8 @@ extension SyncedArtist {
     func toDTO(db: any Database) async throws -> ArtistInfoResponseDTO {
         let cover = try await artist.$cover.get(reload: true, on: db)
         let tags = try await artist.$tags.get(reload: true, on: db)
-        let similar = try await artist.$similarArtists.get(reload: true, on: db)
-
-        var similarDTOs: [SimilarArtistDTO] = []
-        for similarArtist in similar {
-            let similarCover = try await similarArtist.$cover.get(reload: true, on: db)
-            similarDTOs.append(SimilarArtistDTO(
-                id: try similarArtist.requireID(),
-                name: similarArtist.name,
-                cover: similarCover.toCoverDTO()
-            ))
+        let similarDTOs = try await artist.$similarArtists.query(on: db).with(\.$cover).all().map {
+            SimilarArtistDTO(id: try $0.requireID(), name: $0.name, cover: $0.cover.toCoverDTO())
         }
 
         return ArtistInfoResponseDTO(
