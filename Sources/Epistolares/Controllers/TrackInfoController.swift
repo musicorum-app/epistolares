@@ -23,7 +23,7 @@ struct TrackInfoController: RouteCollection {
             throw Abort(.badRequest, reason: "Provide either id or track and artist")
         }
 
-        let result = try await req.catalog.trackInfo(track: trackName, album: albumName, artist: artistName, username: query.username)
+        let result = try await req.catalog.trackInfo(track: trackName, album: albumName, artist: artistName, albumArtist: query.albumArtist, username: query.username)
         return try await result.toDTO(displayName: trackName, db: req.db)
     }
 }

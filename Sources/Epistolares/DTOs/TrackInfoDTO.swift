@@ -7,6 +7,8 @@ struct TrackInfoQuery: Content {
     var track: String?
     var album: String?
     var artist: String?
+    /// the release's full credit when `artist` is just its main artist, e.g. "A & B" for "A"
+    var albumArtist: String?
     var username: String?
 }
 
@@ -93,25 +95,28 @@ extension TrackInfoResult {
         )
 
         var albumDTO: EntityInfoDTO?
+        let ownAlbumCover = (try await albumCover)?.toCoverDTO()
         if let album {
             albumDTO = EntityInfoDTO(
                 id: try album.requireID(),
                 name: album.name,
                 listeners: album.listeners,
                 scrobbles: album.scrobbles,
-                cover: (try await albumCover)?.toCoverDTO(),
+                cover: ownAlbumCover ?? fallbackCover?.toCoverDTO(),
                 tags: (try await albumTags)?.map { $0.name } ?? [],
                 userScrobbles: albumScrobbles?.toDTO(),
                 tracks: try await albumTracks.map { AlbumTrackDTO(id: $0.id ?? UUID(), name: $0.name, rank: $0.rank) }
             )
         }
 
+        let ownTrackCover = try await trackCover.toCoverDTO()
+        let resolvedTrackCover = fallbackCover?.toCoverDTO() ?? ownTrackCover
         let trackDTO = TrackEntityInfoDTO(
             id: track.id ?? UUID(),
             name: displayName,
             listeners: track.listeners,
             scrobbles: track.scrobbles,
-            cover: try await trackCover.toCoverDTO(),
+            cover: resolvedTrackCover,
             tags: try await trackTags.map { $0.name },
             userScrobbles: trackScrobbles?.toTrackDTO()
         )

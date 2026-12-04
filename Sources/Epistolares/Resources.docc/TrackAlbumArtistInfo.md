@@ -12,7 +12,8 @@ These three endpoints follow the same shape: give it enough to identify the enti
 |---|---|---|
 | `track` | yes | Track name |
 | `artist` | yes | Artist name |
-| `album` | no | If omitted, the album is discovered automatically from Last.fm's own data. If given, it's honored exactly (including cases like `"X"` vs `"X - EP"` being genuinely different releases). |
+| `album` | no | If omitted, the album is discovered automatically from Last.fm's own data. If given, the exact name wins (`"X"` and `"X - EP"` can be different releases), unless it has no cover and the name without its ` - EP`/` - Single` suffix does: Apple Music scrobbles create cover-less suffixed copies of real releases. |
+| `albumArtist` | no | The release's full credit when `artist` is only its main artist (`"A & B"` for `"A"`). When the album under `artist` has no cover, the cover of the album under `albumArtist` is returned for `track` and `album`. Nothing else changes: entities and `userScrobbles` stay under `artist`. |
 | `username` | no | Adds `userScrobbles` to `track`/`album`/`artist` |
 
 ```

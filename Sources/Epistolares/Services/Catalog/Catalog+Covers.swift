@@ -33,6 +33,10 @@ extension Catalog {
         try await findOrCreateCover(externalID: Cover.externalID(from: images) ?? "")
     }
 
+    func hasCover(_ album: Album) async throws -> Bool {
+        !(try await album.$cover.get(reload: true, on: db)).isMissing
+    }
+
     func bestCoverID(album: Album?, artist: Artist) async throws -> Cover.IDValue {
         if let album {
             let albumCover = try await album.$cover.get(reload: true, on: db)

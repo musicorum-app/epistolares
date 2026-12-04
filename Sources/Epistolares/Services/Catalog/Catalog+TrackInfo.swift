@@ -8,6 +8,8 @@ struct TrackInfoResult {
     let albumScrobbles: UserScrobbles?
     let artist: Artist
     let artistScrobbles: UserScrobbles?
+    /// borrowed from the credited artist's release when the album under the main artist has no art; never persisted
+    var fallbackCover: Cover? = nil
 }
 
 extension Catalog {
@@ -15,6 +17,7 @@ extension Catalog {
         track: String,
         album: String?,
         artist: String,
+        albumArtist: String? = nil,
         username: String?,
         bypassScrobbleCache: Bool = false
     ) async throws -> TrackInfoResult {
@@ -23,17 +26,13 @@ extension Catalog {
 
         var syncedAlbum: SyncedAlbum?
         var matchedTrackName = cleanTrack
+        var fallbackCover: Cover?
 
         if let album {
-            // "X" and "X - EP"/"X - Single" can be genuinely distinct releases on Last.fm (not just
-            // decorated names for the same album), so try the caller's exact string first and only
-            // fall back to the cleaned name if that lookup fails.
-            do {
-                syncedAlbum = try await syncAlbum(name: album, artist: syncedArtist.artist, username: username)
-            } catch LastFMError.notFound {
-                let cleanedAlbum = LastFMNameCleaner.cleanAlbumName(album)
-                guard cleanedAlbum != album else { throw LastFMError.notFound }
-                syncedAlbum = try await syncAlbum(name: cleanedAlbum, artist: syncedArtist.artist, username: username)
+            syncedAlbum = try await resolveAlbum(named: album, artist: syncedArtist.artist, username: username)
+            if let albumArtist, albumArtist.lowercased() != artist.lowercased(),
+               let current = syncedAlbum, try await !hasCover(current.album) {
+                fallbackCover = try await creditedCover(album: album, albumArtist: albumArtist)
             }
         } else if let discovered = try await discoverAlbum(cleanTrack: cleanTrack, originalTrack: track, artist: artist) {
             logger.debug("discovered album for track with no album given", metadata: ["track": .string(track), "artist": .string(artist), "album": .string(discovered.album)])
@@ -63,7 +62,8 @@ extension Catalog {
             album: syncedAlbum?.album,
             albumScrobbles: syncedAlbum?.scrobbles,
             artist: syncedArtist.artist,
-            artistScrobbles: syncedArtist.scrobbles
+            artistScrobbles: syncedArtist.scrobbles,
+            fallbackCover: fallbackCover
         )
     }
 
@@ -74,6 +74,38 @@ extension Catalog {
         if let exact = cleaned.first(where: { $0.1 == target }) { return exact.0 }
         let prefixed = cleaned.filter { $0.1.hasPrefix(target) }
         return prefixed.count == 1 ? prefixed[0].0 : nil
+    }
+
+    // apple music scrobbles create cover-less "x - single" albums next to the real "x", which can also be a distinct release
+    private func resolveAlbum(named name: String, artist: Artist, username: String?) async throws -> SyncedAlbum {
+        let exact = try await syncAlbumIfFound(name: name, artist: artist, username: username)
+        if let exact, try await hasCover(exact.album) { return exact }
+
+        let cleaned = LastFMNameCleaner.cleanAlbumName(name)
+        if cleaned != name, let clean = try await syncAlbumIfFound(name: cleaned, artist: artist, username: username) {
+            if exact == nil { return clean }
+            if try await hasCover(clean.album) { return clean }
+        }
+        guard let exact else { throw LastFMError.notFound }
+        return exact
+    }
+
+    private func creditedCover(album: String, albumArtist: String) async throws -> Cover? {
+        guard let credited = try? await syncArtist(name: albumArtist, username: nil, syncSimilar: false, trackScrobbles: false) else { return nil }
+        for name in Set([album, LastFMNameCleaner.cleanAlbumName(album)]) {
+            guard let synced = try await syncAlbumIfFound(name: name, artist: credited.artist, username: nil) else { continue }
+            let cover = try await synced.album.$cover.get(reload: true, on: db)
+            if !cover.isMissing { return cover }
+        }
+        return nil
+    }
+
+    private func syncAlbumIfFound(name: String, artist: Artist, username: String?) async throws -> SyncedAlbum? {
+        do {
+            return try await syncAlbum(name: name, artist: artist, username: username)
+        } catch LastFMError.notFound {
+            return nil
+        }
     }
 
     private func discoverAlbum(cleanTrack: String, originalTrack: String, artist: String) async throws -> (trackName: String, album: String)? {
