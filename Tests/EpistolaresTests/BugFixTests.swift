@@ -95,6 +95,21 @@ extension AppTests {
 
 @Suite("Utilities")
 struct UtilityTests {
+    @Test("a slow item doesn't hold back the items queued after it")
+    func mapConcurrentlyKeepsTheWindowFull() async throws {
+        actor Done { var count = 0; func add() { count += 1 } }
+        let done = Done()
+        let results = try await mapConcurrently([0, 1, 2, 3], maxConcurrent: 2) { item in
+            if item == 0 {
+                for _ in 0..<200 where await done.count < 3 { try await Task.sleep(for: .milliseconds(5)) }
+                return await done.count
+            }
+            await done.add()
+            return item
+        }
+        #expect(results == [3, 1, 2, 3])
+    }
+
     @Test("only failures that can pass on a retry are retried")
     func transientErrors() {
         #expect(LastFMClient.isTransient(LastFMError.apiError(code: 8, message: "")))
