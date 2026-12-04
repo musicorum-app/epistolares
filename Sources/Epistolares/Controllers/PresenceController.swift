@@ -80,7 +80,7 @@ struct PresenceController: RouteCollection {
         let cacheKey = username.lowercased()
 
         if let cachedPushKey = await Self.pushKeyCache.get(cacheKey) {
-            guard cachedPushKey == token else { throw Abort(.unauthorized) }
+            guard Self.constantTimeEquals(cachedPushKey, token) else { throw Abort(.unauthorized) }
             return
         }
 
@@ -88,7 +88,14 @@ struct PresenceController: RouteCollection {
             throw Abort(.unauthorized)
         }
         await Self.pushKeyCache.set(cacheKey, key.pushKey)
-        guard key.pushKey == token else { throw Abort(.unauthorized) }
+        guard Self.constantTimeEquals(key.pushKey, token) else { throw Abort(.unauthorized) }
+    }
+
+    // `==` stops at the first differing byte, leaking how much of a guess was right
+    private static func constantTimeEquals(_ lhs: String, _ rhs: String) -> Bool {
+        let (a, b) = (Array(lhs.utf8), Array(rhs.utf8))
+        guard a.count == b.count else { return false }
+        return zip(a, b).reduce(0) { $0 | ($1.0 ^ $1.1) } == 0
     }
 
     private func decode<T: Decodable>(_ type: T.Type, from req: Request) throws -> T {
