@@ -6,6 +6,7 @@ enum LastFMError: Error {
     case apiError(code: Int, message: String)
     case invalidResponse
     case unauthorized
+    case badStatus(UInt)
 }
 
 extension LastFMError: AbortError {
@@ -13,7 +14,7 @@ extension LastFMError: AbortError {
         switch self {
         case .notFound: return .notFound
         case .unauthorized: return .unauthorized
-        case .invalidResponse, .apiError: return .badGateway
+        case .invalidResponse, .apiError, .badStatus: return .badGateway
         }
     }
 
@@ -23,6 +24,7 @@ extension LastFMError: AbortError {
         case .unauthorized: return "Unauthorized"
         case .invalidResponse: return "Last.fm returned an invalid response"
         case .apiError(_, let message): return "Last.fm error: \(message)"
+        case .badStatus(let code): return "Last.fm responded with HTTP \(code)"
         }
     }
 }

@@ -92,3 +92,19 @@ extension AppTests {
         }
     }
 }
+
+@Suite("Utilities")
+struct UtilityTests {
+    @Test("only failures that can pass on a retry are retried")
+    func transientErrors() {
+        #expect(LastFMClient.isTransient(LastFMError.apiError(code: 8, message: "")))
+        #expect(LastFMClient.isTransient(LastFMError.apiError(code: 16, message: "")))
+        #expect(LastFMClient.isTransient(LastFMError.badStatus(503)))
+        #expect(LastFMClient.isTransient(URLError(.timedOut)))
+        #expect(!LastFMClient.isTransient(LastFMError.badStatus(400)))
+        #expect(!LastFMClient.isTransient(LastFMError.apiError(code: 10, message: "")))
+        #expect(!LastFMClient.isTransient(LastFMError.notFound))
+        #expect(!LastFMClient.isTransient(CancellationError()))
+        #expect(!LastFMClient.isTransient(DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: ""))))
+    }
+}

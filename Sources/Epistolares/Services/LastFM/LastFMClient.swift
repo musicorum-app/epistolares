@@ -43,13 +43,22 @@ struct LastFMClient: LastFMClientProtocol, Sendable {
             do {
                 return try await attemptCall(method: method, query: query, as: type)
             } catch {
-                let isTransient = (error as? LastFMError).map { if case .apiError(8, _) = $0 { true } else { false } } ?? true
-                guard isTransient, attempt < maxAttempt else { throw error }
+                guard Self.isTransient(error), attempt < maxAttempt else { throw error }
                 Self.logger.warning("Last.fm \(method): retrying", metadata: ["attempt": .stringConvertible(attempt + 1)])
                 try await Task.sleep(nanoseconds: Self.retryDelaysMs[attempt] * 1_000_000)
             }
         }
         preconditionFailure("loop should return or throw???")
+    }
+
+    // last.fm codes 8, 11 and 16 are "operation failed", "service offline" and "temporarily unavailable"
+    static func isTransient(_ error: any Error) -> Bool {
+        switch error {
+        case LastFMError.apiError(let code, _): [8, 11, 16].contains(code)
+        case LastFMError.badStatus(let status): status >= 500
+        case is LastFMError, is CancellationError, is DecodingError: false
+        default: true
+        }
     }
 
     private func attemptCall<T: Decodable>(method: String, query: [String: String], as type: T.Type) async throws -> T {
@@ -67,6 +76,7 @@ struct LastFMClient: LastFMClientProtocol, Sendable {
             default: throw LastFMError.apiError(code: error.error, message: error.message)
             }
         }
+        guard response.status.code < 400 else { throw LastFMError.badStatus(response.status.code) }
 
         return try JSONDecoder().decode(T.self, from: data)
     }
