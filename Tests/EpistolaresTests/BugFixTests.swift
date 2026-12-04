@@ -95,6 +95,13 @@ extension AppTests {
 
 @Suite("Utilities")
 struct UtilityTests {
+    @Test("the cache drops expired entries instead of keeping them forever")
+    func cacheEvictsExpired() async {
+        let cache = InMemoryCache<Int, Int>(ttl: 0)
+        for i in 0..<3 { await cache.set(i, i) }
+        #expect(await cache.count == 1)
+    }
+
     @Test("a slow item doesn't hold back the items queued after it")
     func mapConcurrentlyKeepsTheWindowFull() async throws {
         actor Done { var count = 0; func add() { count += 1 } }
