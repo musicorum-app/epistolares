@@ -20,4 +20,18 @@ extension AppTests {
             })
         }
     }
+
+    @Test("album discovery doesn't ask Last.fm the same question twice")
+    func discoveryAsksOnce() async throws {
+        try await withTestApp { app in
+            let mock = MockLastFMClient()
+            await mock.setArtist(.fixture(name: "Kelela"), forName: "Kelela")
+            await mock.setTrack(.fixture(name: "Loose"), forArtist: "Kelela", name: "Loose")
+
+            _ = try await Catalog(db: app.db, lastFM: mock).trackInfo(track: "Loose", album: nil, artist: "Kelela", username: nil)
+
+            let lookups = await mock.calls.filter { $0.hasPrefix("trackInfo(Loose,") }
+            #expect(lookups.count == 2, "one to discover the album, one to sync: \(lookups)")
+        }
+    }
 }

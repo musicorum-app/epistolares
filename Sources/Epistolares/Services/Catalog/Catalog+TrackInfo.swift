@@ -113,7 +113,7 @@ extension Catalog {
         var info = try await trackInfoIfFound(name: cleanTrack, artist: artist)
         var resolvedName = cleanTrack
 
-        if info?.album == nil {
+        if info?.album == nil, originalTrack != cleanTrack {
             info = try await trackInfoIfFound(name: originalTrack, artist: artist)
             if info?.album != nil { resolvedName = originalTrack }
         }
