@@ -50,4 +50,28 @@ extension AppTests {
             #expect(await mock.calls.filter { $0.hasPrefix("albumInfo(") }.count == 1)
         }
     }
+
+    @Test("the same track played twice in a page is resolved once")
+    func repeatedScrobblesResolveOnce() async throws {
+        try await withTestApp { app in
+            let mock = MockLastFMClient()
+            await mock.setRecentTracks(
+                .fixture(entries: [
+                    (name: "Toxic", artist: "Britney Spears", album: "In the Zone", uts: 1_782_953_400, nowPlaying: false),
+                    (name: "Toxic", artist: "Britney Spears", album: "In the Zone", uts: 1_782_953_200, nowPlaying: false),
+                ]),
+                username: "blueslimee", limit: 50, page: 1
+            )
+            await mock.setArtist(.fixture(name: "Britney Spears"), forName: "Britney Spears")
+            await mock.setAlbum(.fixture(name: "In the Zone", artist: "Britney Spears", tracks: [("Toxic", 1)]), forArtist: "Britney Spears", name: "In the Zone")
+            await mock.setTrack(.fixture(name: "Toxic"), forArtist: "Britney Spears", name: "Toxic")
+
+            let response = try await Catalog(db: app.db, lastFM: mock).recentTracks(username: "blueslimee", limit: 50, page: 1)
+
+            #expect(response.items.map(\.playedAt) == [Date(timeIntervalSince1970: 1_782_953_400), Date(timeIntervalSince1970: 1_782_953_200)])
+            #expect(await mock.calls.filter { $0 == "trackInfo(Toxic, artist: Britney Spears, username: blueslimee)" }.count == 1)
+            let rows = try await UserScrobbles.query(forUsername: "blueslimee", on: app.db).filter(\.$track.$id != nil).count()
+            #expect(rows == 1)
+        }
+    }
 }
