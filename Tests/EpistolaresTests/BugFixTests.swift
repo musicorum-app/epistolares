@@ -74,4 +74,21 @@ extension AppTests {
             #expect(rows == 1)
         }
     }
+
+    @Test("a valid username is checked with Last.fm once, not on every request")
+    func validUsernameIsCached() async throws {
+        try await withTestApp { app in
+            let mock = MockLastFMClient()
+            app.lastFM = mock
+            await mock.setValidUsername("cacheduser")
+            await mock.setRecentTracks(.fixture(entries: []), username: "cacheduser", limit: 5, page: 1)
+
+            for _ in 0..<2 {
+                try await app.testing().test(.GET, "user/recent-tracks?username=cacheduser", afterResponse: { res async in
+                    #expect(res.status == .ok)
+                })
+            }
+            #expect(await mock.calls.filter { $0 == "validateUsername(cacheduser)" }.count == 1)
+        }
+    }
 }

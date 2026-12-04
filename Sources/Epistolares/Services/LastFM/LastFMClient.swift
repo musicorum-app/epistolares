@@ -143,11 +143,16 @@ extension Application {
     }
 }
 
+private let validUsernames = InMemoryCache<String, Bool>(ttl: 60 * 60)
+
 extension Request {
     func validateLastFMUsername(_ username: String?) async throws {
         guard let username else { return }
+        let key = username.lowercased()
+        if await validUsernames.get(key) == true { return }
         do {
             try await application.lastFM.validateUsername(username)
+            await validUsernames.set(key, true)
         } catch LastFMError.notFound {
             logger.warning("invalid username", metadata: ["username": .string(username)])
             throw Abort(.badRequest, reason: "Invalid Last.fm username")
