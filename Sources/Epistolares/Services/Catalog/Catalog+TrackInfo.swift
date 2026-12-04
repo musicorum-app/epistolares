@@ -28,10 +28,10 @@ extension Catalog {
         var matchedTrackName = cleanTrack
         var fallbackCover: Cover?
 
-        if let album {
-            syncedAlbum = try await resolveAlbum(named: album, artist: syncedArtist.artist, username: username)
+        if let album, let explicit = try await resolveAlbum(named: album, artist: syncedArtist.artist, username: username) {
+            syncedAlbum = explicit
             if let albumArtist, albumArtist.lowercased() != artist.lowercased(),
-               let current = syncedAlbum, try await !hasCover(current.album) {
+               try await !hasCover(explicit.album) {
                 fallbackCover = try await creditedCover(album: album, albumArtist: albumArtist)
             }
         } else if let discovered = try await discoverAlbum(cleanTrack: cleanTrack, originalTrack: track, artist: artist) {
@@ -42,6 +42,8 @@ extension Catalog {
             logger.debug("no album could be discovered for track", metadata: ["track": .string(track), "artist": .string(artist)])
         }
 
+        // a discovered album is only a guess, so only a confirmed one is stored as the track's album
+        let albumIsConfirmed = album != nil && syncedAlbum != nil
         if let syncedAlbum {
             matchedTrackName = try await tracklistName(matching: cleanTrack, in: syncedAlbum.album) ?? track
         }
@@ -52,7 +54,7 @@ extension Catalog {
             artist: syncedArtist.artist,
             album: syncedAlbum?.album,
             username: username,
-            persistAlbumAssociation: album != nil,
+            persistAlbumAssociation: albumIsConfirmed,
             bypassScrobbleCache: bypassScrobbleCache
         )
 
@@ -77,7 +79,7 @@ extension Catalog {
     }
 
     // apple music scrobbles create cover-less "x - single" albums next to the real "x", which can also be a distinct release
-    private func resolveAlbum(named name: String, artist: Artist, username: String?) async throws -> SyncedAlbum {
+    private func resolveAlbum(named name: String, artist: Artist, username: String?) async throws -> SyncedAlbum? {
         let exact = try await syncAlbumIfFound(name: name, artist: artist, username: username)
         if let exact, try await hasCover(exact.album) { return exact }
 
@@ -86,7 +88,6 @@ extension Catalog {
             if exact == nil { return clean }
             if try await hasCover(clean.album) { return clean }
         }
-        guard let exact else { throw LastFMError.notFound }
         return exact
     }
 
