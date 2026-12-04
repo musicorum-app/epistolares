@@ -34,4 +34,20 @@ extension AppTests {
             #expect(lookups.count == 2, "one to discover the album, one to sync: \(lookups)")
         }
     }
+
+    @Test("an album whose name Last.fm corrects is still a cache hit the next time")
+    func autocorrectedAlbumIsCached() async throws {
+        try await withTestApp { app in
+            let mock = MockLastFMClient()
+            await mock.setArtist(.fixture(name: "Mefjus"), forName: "Mefjus")
+            await mock.setAlbum(.fixture(name: "Weightless", artist: "Mefjus"), forArtist: "Mefjus", name: "weightless")
+            let catalog = Catalog(db: app.db, lastFM: mock)
+            let artist = try await catalog.syncArtist(name: "Mefjus", username: nil).artist
+
+            _ = try await catalog.syncAlbum(name: "weightless", artist: artist, username: nil)
+            _ = try await catalog.syncAlbum(name: "weightless", artist: artist, username: nil)
+
+            #expect(await mock.calls.filter { $0.hasPrefix("albumInfo(") }.count == 1)
+        }
+    }
 }

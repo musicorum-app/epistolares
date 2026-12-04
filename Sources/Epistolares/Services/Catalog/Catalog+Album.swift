@@ -9,7 +9,7 @@ struct SyncedAlbum {
 extension Catalog {
     func syncAlbum(name: String, artist: Artist, username: String?) async throws -> SyncedAlbum {
         let artistID = try artist.requireID()
-        let find = { (name: String) in try await Album.query(on: db).filter(\.$name == name).filter(\.$artist.$id == artistID).first() }
+        let find = { (name: String) in try await findAlbum(named: name, artist: artistID) }
         let existing = try await find(name)
 
         switch try await checkFreshness(existing, username: username, target: { .album(try $0.requireID()) }) {
@@ -57,6 +57,15 @@ extension Catalog {
         let playCount = username == Self.serviceUsername ? info.userplaycount?.value : userInfo?.userplaycount?.value
         let scrobbles = try await syncScrobbles(username: username, target: .album(albumID), playCount: playCount, loved: nil)
         return SyncedAlbum(album: album, scrobbles: scrobbles)
+    }
+
+    // last.fm corrects names, so "weightless" has to find the stored "Weightless"
+    func findAlbum(named name: String, artist artistID: UUID) async throws -> Album? {
+        if let exact = try await Album.query(on: db).filter(\.$name == name).filter(\.$artist.$id == artistID).first() {
+            return exact
+        }
+        let escaped = name.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "%", with: "\\%").replacingOccurrences(of: "_", with: "\\_")
+        return try await Album.query(on: db).filter(\.$artist.$id == artistID).filter(\.$name, .custom("ILIKE"), escaped).first()
     }
 
     private func syncTracklist(_ entries: [LFMAlbum.AlbumTrack]?, album albumID: UUID, artist artistID: UUID, url: String, cover coverID: UUID) async throws {
