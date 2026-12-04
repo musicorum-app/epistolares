@@ -55,8 +55,8 @@ extension AppTests {
             await mock.setArtist(.fixture(name: "Kelela"), forName: "Kelela")
             await mock.setAlbum(.fixture(name: "Hallucinogen", artist: "Kelela"), forArtist: "Kelela", name: "Hallucinogen")
 
-            let artist = try await LastFMSync.syncArtist(name: "Kelela", username: nil, db: app.db, lastFM: mock)
-            let album = try await LastFMSync.syncAlbum(name: "Hallucinogen", artist: artist.artist, username: nil, db: app.db, lastFM: mock)
+            let artist = try await Catalog(db: app.db, lastFM: mock).syncArtist(name: "Kelela", username: nil)
+            let album = try await Catalog(db: app.db, lastFM: mock).syncAlbum(name: "Hallucinogen", artist: artist.artist, username: nil)
             let albumID = try album.album.requireID()
 
             app.lastFM = mock

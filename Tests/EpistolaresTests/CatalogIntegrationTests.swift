@@ -9,7 +9,7 @@ extension AppTests {
             let mock = MockLastFMClient()
             await mock.setArtist(.fixture(name: "Kelela", listeners: 648_122, playcount: 39_692_947), forName: "Kelela")
 
-            let synced = try await LastFMSync.syncArtist(name: "Kelela", username: nil, db: app.db, lastFM: mock)
+            let synced = try await Catalog(db: app.db, lastFM: mock).syncArtist(name: "Kelela", username: nil)
 
             #expect(synced.artist.name == "Kelela")
             #expect(synced.artist.listeners == 648_122)
@@ -26,10 +26,10 @@ extension AppTests {
             let mock = MockLastFMClient()
             await mock.setArtist(.fixture(name: "Kelela"), forName: "Kelela")
 
-            _ = try await LastFMSync.syncArtist(name: "Kelela", username: nil, db: app.db, lastFM: mock)
+            _ = try await Catalog(db: app.db, lastFM: mock).syncArtist(name: "Kelela", username: nil)
             let callsAfterFirst = await mock.calls.count
 
-            _ = try await LastFMSync.syncArtist(name: "Kelela", username: nil, db: app.db, lastFM: mock)
+            _ = try await Catalog(db: app.db, lastFM: mock).syncArtist(name: "Kelela", username: nil)
             let callsAfterSecond = await mock.calls.count
 
             #expect(callsAfterFirst == 1)
@@ -44,9 +44,9 @@ extension AppTests {
             let placeholderImage = [LFMImage(text: "https://lastfm.freetls.fastly.net/i/u/300x300/2a96cbd8b46e442fc41c2b86b821562f.jpg", size: "extralarge")]
             await mock.setArtist(.fixture(name: "Kelela", image: placeholderImage, userplaycount: 1), forName: "Kelela")
 
-            let first = try await LastFMSync.syncArtist(name: "Kelela", username: "userA", db: app.db, lastFM: mock)
+            let first = try await Catalog(db: app.db, lastFM: mock).syncArtist(name: "Kelela", username: "userA")
             let firstCover = try await first.artist.$cover.get(reload: true, on: app.db)
-            #expect(LastFMSync.isMissingCover(firstCover))
+            #expect(firstCover.isMissing)
 
             // Last.fm now has a real photo for this artist.
             let realImage = [LFMImage(text: "https://lastfm.freetls.fastly.net/i/u/300x300/realhash123.jpg", size: "extralarge")]
@@ -56,10 +56,10 @@ extension AppTests {
             // caching entirely for any artist that genuinely has no photo on Last.fm). Self-heal
             // only happens when a resync was going to happen anyway for another reason -- here, a
             // different username, which has its own not-yet-fetched scrobbles.
-            let second = try await LastFMSync.syncArtist(name: "Kelela", username: "userB", db: app.db, lastFM: mock)
+            let second = try await Catalog(db: app.db, lastFM: mock).syncArtist(name: "Kelela", username: "userB")
             let secondCover = try await second.artist.$cover.get(reload: true, on: app.db)
 
-            #expect(!LastFMSync.isMissingCover(secondCover), "a placeholder cover should be replaced by a real one on the next resync")
+            #expect(!secondCover.isMissing, "a placeholder cover should be replaced by a real one on the next resync")
             #expect(secondCover.externalID == "realhash123")
         }
     }
@@ -71,12 +71,12 @@ extension AppTests {
             let placeholderImage = [LFMImage(text: "https://lastfm.freetls.fastly.net/i/u/300x300/2a96cbd8b46e442fc41c2b86b821562f.jpg", size: "extralarge")]
             await mock.setArtist(.fixture(name: "Kelela", image: placeholderImage), forName: "Kelela")
 
-            _ = try await LastFMSync.syncArtist(name: "Kelela", username: nil, db: app.db, lastFM: mock)
+            _ = try await Catalog(db: app.db, lastFM: mock).syncArtist(name: "Kelela", username: nil)
             let callsAfterFirst = await mock.calls.count
 
             // Same call again, well within the TTL window: an artist that genuinely has no photo
             // on Last.fm must still be served from cache, not re-fetched forever.
-            _ = try await LastFMSync.syncArtist(name: "Kelela", username: nil, db: app.db, lastFM: mock)
+            _ = try await Catalog(db: app.db, lastFM: mock).syncArtist(name: "Kelela", username: nil)
             let callsAfterSecond = await mock.calls.count
 
             #expect(callsAfterSecond == callsAfterFirst, "a missing cover alone should not force a re-sync within the TTL window")
@@ -90,7 +90,7 @@ extension AppTests {
             let realImage = [LFMImage(text: "https://lastfm.freetls.fastly.net/i/u/300x300/realhash456.jpg", size: "extralarge")]
             await mock.setArtist(.fixture(name: "Kelela", image: realImage, userplaycount: 1), forName: "Kelela")
 
-            let first = try await LastFMSync.syncArtist(name: "Kelela", username: "userA", db: app.db, lastFM: mock)
+            let first = try await Catalog(db: app.db, lastFM: mock).syncArtist(name: "Kelela", username: "userA")
             let firstCover = try await first.artist.$cover.get(reload: true, on: app.db)
             #expect(firstCover.externalID == "realhash456")
 
@@ -100,7 +100,7 @@ extension AppTests {
             let placeholderImage = [LFMImage(text: "https://lastfm.freetls.fastly.net/i/u/300x300/c6f59c1e5e7240a4c0d427abd71f3dbb.jpg", size: "extralarge")]
             await mock.setArtist(.fixture(name: "Kelela", image: placeholderImage, userplaycount: 1), forName: "Kelela")
 
-            let second = try await LastFMSync.syncArtist(name: "Kelela", username: "userB", db: app.db, lastFM: mock)
+            let second = try await Catalog(db: app.db, lastFM: mock).syncArtist(name: "Kelela", username: "userB")
             let secondCover = try await second.artist.$cover.get(reload: true, on: app.db)
 
             #expect(secondCover.externalID == "realhash456", "a real cover must never be replaced by a placeholder")
@@ -117,10 +117,10 @@ extension AppTests {
             // 5-minute scrobbleTTL.
             await mock.setArtist(.fixture(name: "Kelela", userplaycount: 42), forName: "Kelela")
 
-            _ = try await LastFMSync.syncArtist(name: "Kelela", username: "rj", db: app.db, lastFM: mock)
+            _ = try await Catalog(db: app.db, lastFM: mock).syncArtist(name: "Kelela", username: "rj")
             let callsAfterFirst = await mock.calls.count
 
-            _ = try await LastFMSync.syncArtist(name: "Kelela", username: "rj", db: app.db, lastFM: mock)
+            _ = try await Catalog(db: app.db, lastFM: mock).syncArtist(name: "Kelela", username: "rj")
             let callsAfterSecond = await mock.calls.count
 
             #expect(callsAfterSecond == callsAfterFirst, "an unchanged play count should still count as a fresh scrobble check, not force a re-sync")
@@ -134,7 +134,7 @@ extension AppTests {
             // Simulate Last.fm's autocorrect: we search "kelela" (lowercase typo), it corrects to "Kelela".
             await mock.setArtist(.fixture(name: "Kelela"), forName: "kelela")
 
-            let synced = try await LastFMSync.syncArtist(name: "kelela", username: nil, db: app.db, lastFM: mock)
+            let synced = try await Catalog(db: app.db, lastFM: mock).syncArtist(name: "kelela", username: nil)
 
             #expect(synced.artist.name == "Kelela")
             #expect(synced.artist.aliases == ["kelela"])
@@ -148,7 +148,7 @@ extension AppTests {
             let bio = "Real bio content. <a href=\"https://www.last.fm/music/Kelela\">Read more on Last.fm</a>. User-contributed text is available under the Creative Commons By-SA License; additional terms may apply."
             await mock.setArtist(.fixture(name: "Kelela", bioSummary: bio, bioContent: bio), forName: "Kelela")
 
-            let synced = try await LastFMSync.syncArtist(name: "Kelela", username: nil, db: app.db, lastFM: mock)
+            let synced = try await Catalog(db: app.db, lastFM: mock).syncArtist(name: "Kelela", username: nil)
 
             #expect(synced.artist.summary == "Real bio content.")
             #expect(synced.artist.biography == "Real bio content.")
@@ -161,7 +161,7 @@ extension AppTests {
             let mock = MockLastFMClient()
             await mock.setArtist(.fixture(name: "Kelela", userplaycount: 909), forName: "Kelela")
 
-            let synced = try await LastFMSync.syncArtist(name: "Kelela", username: "rj", db: app.db, lastFM: mock)
+            let synced = try await Catalog(db: app.db, lastFM: mock).syncArtist(name: "Kelela", username: "rj")
 
             #expect(synced.scrobbles?.playCount == 909)
         }
@@ -179,8 +179,8 @@ extension AppTests {
                 forArtist: "Kelela", name: "Hallucinogen"
             )
 
-            let artist = try await LastFMSync.syncArtist(name: "Kelela", username: nil, db: app.db, lastFM: mock)
-            let album = try await LastFMSync.syncAlbum(name: "Hallucinogen", artist: artist.artist, username: nil, db: app.db, lastFM: mock)
+            let artist = try await Catalog(db: app.db, lastFM: mock).syncArtist(name: "Kelela", username: nil)
+            let album = try await Catalog(db: app.db, lastFM: mock).syncAlbum(name: "Hallucinogen", artist: artist.artist, username: nil)
 
             let albumID = try album.album.requireID()
             let tracks = try await Track.query(on: app.db).filter(\.$album.$id == albumID).sort(\.$rank).all()
@@ -197,16 +197,14 @@ extension AppTests {
             await mock.setAlbum(.fixture(name: "Some Album", artist: "Some Artist", tracks: []), forArtist: "Some Artist", name: "Some Album")
             await mock.setTrack(.fixture(name: "Some Track", listeners: 42), forArtist: "Some Artist", name: "Some Track")
 
-            let artist = try await LastFMSync.syncArtist(name: "Some Artist", username: nil, db: app.db, lastFM: mock)
-            let album = try await LastFMSync.syncAlbum(name: "Some Album", artist: artist.artist, username: nil, db: app.db, lastFM: mock)
+            let artist = try await Catalog(db: app.db, lastFM: mock).syncArtist(name: "Some Artist", username: nil)
+            let album = try await Catalog(db: app.db, lastFM: mock).syncAlbum(name: "Some Album", artist: artist.artist, username: nil)
 
-            let synced = try await LastFMSync.syncTrack(
+            let synced = try await Catalog(db: app.db, lastFM: mock).syncTrack(
                 name: "Some Track",
                 artist: artist.artist,
                 album: album.album,
                 username: nil,
-                db: app.db,
-                lastFM: mock,
                 persistAlbumAssociation: false
             )
 
@@ -225,16 +223,14 @@ extension AppTests {
             await mock.setAlbum(.fixture(name: "Some Album", artist: "Some Artist", tracks: []), forArtist: "Some Artist", name: "Some Album")
             await mock.setTrack(.fixture(name: "Some Track"), forArtist: "Some Artist", name: "Some Track")
 
-            let artist = try await LastFMSync.syncArtist(name: "Some Artist", username: nil, db: app.db, lastFM: mock)
-            let album = try await LastFMSync.syncAlbum(name: "Some Album", artist: artist.artist, username: nil, db: app.db, lastFM: mock)
+            let artist = try await Catalog(db: app.db, lastFM: mock).syncArtist(name: "Some Artist", username: nil)
+            let album = try await Catalog(db: app.db, lastFM: mock).syncAlbum(name: "Some Album", artist: artist.artist, username: nil)
 
-            _ = try await LastFMSync.syncTrack(
+            _ = try await Catalog(db: app.db, lastFM: mock).syncTrack(
                 name: "Some Track",
                 artist: artist.artist,
                 album: album.album,
                 username: nil,
-                db: app.db,
-                lastFM: mock,
                 persistAlbumAssociation: true
             )
 
@@ -244,7 +240,7 @@ extension AppTests {
         }
     }
 
-    @Test("TrackInfoResolver discovers the album when none is supplied")
+    @Test("trackInfo discovers the album when none is supplied")
     func resolverDiscoversAlbum() async throws {
         try await withTestApp { app in
             let mock = MockLastFMClient()
@@ -258,9 +254,8 @@ extension AppTests {
                 forArtist: "Kelela", name: "Hallucinogen"
             )
 
-            let result = try await TrackInfoResolver.resolve(
-                track: "All the Way Down", album: nil, artist: "Kelela", username: LastFMSync.serviceUsername,
-                db: app.db, lastFM: mock
+            let result = try await Catalog(db: app.db, lastFM: mock).trackInfo(
+                track: "All the Way Down", album: nil, artist: "Kelela", username: Catalog.serviceUsername
             )
 
             #expect(result.album?.name == "Hallucinogen")
@@ -277,15 +272,14 @@ extension AppTests {
             await mock.setAlbum(.fixture(name: "Album B", artist: "Some Artist", tracks: [("Intro", 1)]), forArtist: "Some Artist", name: "Album B")
             await mock.setTrack(.fixture(name: "Intro"), forArtist: "Some Artist", name: "Intro")
 
-            let artist = try await LastFMSync.syncArtist(name: "Some Artist", username: nil, db: app.db, lastFM: mock)
-            let albumA = try await LastFMSync.syncAlbum(name: "Album A", artist: artist.artist, username: nil, db: app.db, lastFM: mock)
-            let albumB = try await LastFMSync.syncAlbum(name: "Album B", artist: artist.artist, username: nil, db: app.db, lastFM: mock)
+            let artist = try await Catalog(db: app.db, lastFM: mock).syncArtist(name: "Some Artist", username: nil)
+            let albumA = try await Catalog(db: app.db, lastFM: mock).syncAlbum(name: "Album A", artist: artist.artist, username: nil)
+            let albumB = try await Catalog(db: app.db, lastFM: mock).syncAlbum(name: "Album B", artist: artist.artist, username: nil)
 
             // Album A's own tracklist sync already created its "Intro" row (per syncAlbumCachesTracklist).
             // Explicitly resolving Album B's "Intro" must create a second row, not repoint Album A's.
-            _ = try await LastFMSync.syncTrack(
-                name: "Intro", artist: artist.artist, album: albumB.album, username: nil,
-                db: app.db, lastFM: mock, persistAlbumAssociation: true
+            _ = try await Catalog(db: app.db, lastFM: mock).syncTrack(
+                name: "Intro", artist: artist.artist, album: albumB.album, username: nil, persistAlbumAssociation: true
             )
 
             let introRows = try await Track.query(on: app.db).filter(\.$name == "Intro").all()
@@ -310,12 +304,12 @@ extension AppTests {
             )
             await mock.setArtist(.fixture(name: "Rochelle Jordan", userplaycount: 500), forName: "Rochelle Jordan")
 
-            _ = try await LastFMSync.syncArtist(name: "Kelela", username: nil, db: app.db, lastFM: mock)
+            _ = try await Catalog(db: app.db, lastFM: mock).syncArtist(name: "Kelela", username: nil)
 
             let similarArtist = try await Artist.query(on: app.db).filter(\.$name == "Rochelle Jordan").first()
             #expect(similarArtist != nil)
 
-            let scrobbleRows = try await UserScrobbles.query(forUsername: LastFMSync.serviceUsername, on: app.db).all()
+            let scrobbleRows = try await UserScrobbles.query(forUsername: Catalog.serviceUsername, on: app.db).all()
             #expect(scrobbleRows.isEmpty, "discovering a similar artist must not record scrobbles for the service account")
         }
     }
@@ -328,8 +322,8 @@ extension AppTests {
 
             // Both calls race to INSERT the same never-before-seen artist. One wins; the other must
             // hit createOrFetchExisting's constraint-violation fallback rather than erroring out.
-            async let first = LastFMSync.syncArtist(name: "Kelela", username: nil, db: app.db, lastFM: mock)
-            async let second = LastFMSync.syncArtist(name: "Kelela", username: nil, db: app.db, lastFM: mock)
+            async let first = Catalog(db: app.db, lastFM: mock).syncArtist(name: "Kelela", username: nil)
+            async let second = Catalog(db: app.db, lastFM: mock).syncArtist(name: "Kelela", username: nil)
             let (a, b) = try await (first, second)
 
             #expect(try a.artist.requireID() == b.artist.requireID())
@@ -349,12 +343,11 @@ extension AppTests {
             await mock.setAlbum(.fixture(name: "Some Album", artist: "Some Artist", image: albumImage, tracks: []), forArtist: "Some Artist", name: "Some Album")
             await mock.setTrack(.fixture(name: "Some Track"), forArtist: "Some Artist", name: "Some Track")
 
-            let artist = try await LastFMSync.syncArtist(name: "Some Artist", username: nil, db: app.db, lastFM: mock)
-            let album = try await LastFMSync.syncAlbum(name: "Some Album", artist: artist.artist, username: nil, db: app.db, lastFM: mock)
+            let artist = try await Catalog(db: app.db, lastFM: mock).syncArtist(name: "Some Artist", username: nil)
+            let album = try await Catalog(db: app.db, lastFM: mock).syncAlbum(name: "Some Album", artist: artist.artist, username: nil)
 
-            let synced = try await LastFMSync.syncTrack(
-                name: "Some Track", artist: artist.artist, album: album.album, username: nil,
-                db: app.db, lastFM: mock, persistAlbumAssociation: false
+            let synced = try await Catalog(db: app.db, lastFM: mock).syncTrack(
+                name: "Some Track", artist: artist.artist, album: album.album, username: nil, persistAlbumAssociation: false
             )
 
             let trackCover = try await synced.track.$cover.get(reload: true, on: app.db)
@@ -372,12 +365,11 @@ extension AppTests {
             await mock.setAlbum(.fixture(name: "Some Album", artist: "Some Artist", image: placeholderImage, tracks: []), forArtist: "Some Artist", name: "Some Album")
             await mock.setTrack(.fixture(name: "Some Track"), forArtist: "Some Artist", name: "Some Track")
 
-            let artist = try await LastFMSync.syncArtist(name: "Some Artist", username: nil, db: app.db, lastFM: mock)
-            let album = try await LastFMSync.syncAlbum(name: "Some Album", artist: artist.artist, username: nil, db: app.db, lastFM: mock)
+            let artist = try await Catalog(db: app.db, lastFM: mock).syncArtist(name: "Some Artist", username: nil)
+            let album = try await Catalog(db: app.db, lastFM: mock).syncAlbum(name: "Some Album", artist: artist.artist, username: nil)
 
-            let synced = try await LastFMSync.syncTrack(
-                name: "Some Track", artist: artist.artist, album: album.album, username: nil,
-                db: app.db, lastFM: mock, persistAlbumAssociation: false
+            let synced = try await Catalog(db: app.db, lastFM: mock).syncTrack(
+                name: "Some Track", artist: artist.artist, album: album.album, username: nil, persistAlbumAssociation: false
             )
 
             let trackCover = try await synced.track.$cover.get(reload: true, on: app.db)
@@ -400,8 +392,8 @@ extension AppTests {
             // Both calls start from scratch (no existing "Kelela" row yet) and each tries to attach
             // "Rochelle Jordan" as a similar artist -- a duplicate-key race on the similar_artists
             // pivot's unique constraint, same shape as the artist/album/cover create races.
-            async let first = LastFMSync.syncArtist(name: "Kelela", username: nil, db: app.db, lastFM: mock)
-            async let second = LastFMSync.syncArtist(name: "Kelela", username: nil, db: app.db, lastFM: mock)
+            async let first = Catalog(db: app.db, lastFM: mock).syncArtist(name: "Kelela", username: nil)
+            async let second = Catalog(db: app.db, lastFM: mock).syncArtist(name: "Kelela", username: nil)
             _ = try await (first, second)
 
             let kelela = try #require(try await Artist.query(on: app.db).filter(\.$name == "Kelela").first())

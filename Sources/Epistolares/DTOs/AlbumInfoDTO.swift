@@ -24,7 +24,7 @@ struct AlbumInfoResponseDTO: Content {
     var userScrobbles: UserScrobbleDTO?
 }
 
-extension LastFMSync.SyncedAlbum {
+extension SyncedAlbum {
     func toDTO(db: any Database) async throws -> AlbumInfoResponseDTO {
         let artist = try await album.$artist.get(reload: true, on: db)
         let cover = try await album.$cover.get(reload: true, on: db)

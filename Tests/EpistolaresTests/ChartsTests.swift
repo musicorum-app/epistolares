@@ -17,9 +17,8 @@ extension AppTests {
             await mock.setArtist(.fixture(name: "Kelela", listeners: 648_122), forName: "Kelela")
             await mock.setArtist(.fixture(name: "Rochelle Jordan"), forName: "Rochelle Jordan")
 
-            let response = try await ChartsResolver.resolve(
-                type: .artist, username: "blueslimee", period: .overall, limit: 50, page: 1,
-                db: app.db, lastFM: mock, logger: Logger(label: "test")
+            let response = try await Catalog(db: app.db, lastFM: mock).charts(
+                type: .artist, username: "blueslimee", period: .overall, limit: 50, page: 1
             )
 
             #expect(response.items.count == 2)
@@ -46,9 +45,8 @@ extension AppTests {
             await mock.setArtist(.fixture(name: "Kelela"), forName: "Kelela")
             await mock.setAlbum(.fixture(name: "Hallucinogen", artist: "Kelela"), forArtist: "Kelela", name: "Hallucinogen")
 
-            let response = try await ChartsResolver.resolve(
-                type: .album, username: "blueslimee", period: .overall, limit: 50, page: 1,
-                db: app.db, lastFM: mock, logger: Logger(label: "test")
+            let response = try await Catalog(db: app.db, lastFM: mock).charts(
+                type: .album, username: "blueslimee", period: .overall, limit: 50, page: 1
             )
 
             #expect(response.items.count == 1)
@@ -83,9 +81,8 @@ extension AppTests {
                 forArtist: "Kelela", name: "Hallucinogen"
             )
 
-            let response = try await ChartsResolver.resolve(
-                type: .track, username: "blueslimee", period: .overall, limit: 50, page: 1,
-                db: app.db, lastFM: mock, logger: Logger(label: "test")
+            let response = try await Catalog(db: app.db, lastFM: mock).charts(
+                type: .track, username: "blueslimee", period: .overall, limit: 50, page: 1
             )
 
             #expect(response.items.count == 1)
@@ -114,10 +111,10 @@ extension AppTests {
             )
             await mock.setArtist(.fixture(name: "Kelela"), forName: "Kelela")
 
-            _ = try await ChartsResolver.resolve(type: .artist, username: "blueslimee", period: .overall, limit: 23, page: 1, db: app.db, lastFM: mock, logger: Logger(label: "test"))
+            _ = try await Catalog(db: app.db, lastFM: mock).charts(type: .artist, username: "blueslimee", period: .overall, limit: 23, page: 1)
             let callsAfterFirst = await mock.calls.filter { $0.hasPrefix("topArtists") }.count
 
-            _ = try await ChartsResolver.resolve(type: .artist, username: "blueslimee", period: .overall, limit: 23, page: 1, db: app.db, lastFM: mock, logger: Logger(label: "test"))
+            _ = try await Catalog(db: app.db, lastFM: mock).charts(type: .artist, username: "blueslimee", period: .overall, limit: 23, page: 1)
             let callsAfterSecond = await mock.calls.filter { $0.hasPrefix("topArtists") }.count
 
             #expect(callsAfterFirst == 1)
@@ -137,7 +134,7 @@ extension AppTests {
             await mock.setAlbum(.fixture(name: "Hallucinogen", artist: "Kelela"), forArtist: "Kelela", name: "Hallucinogen")
             await mock.setTrack(.fixture(name: "All the Way Down"), forArtist: "Kelela", name: "All the Way Down")
 
-            let response = try await ChartsResolver.resolveAll(username: "blueslimee", period: .overall, limit: 10, db: app.db, lastFM: mock, logger: Logger(label: "test"))
+            let response = try await Catalog(db: app.db, lastFM: mock).allCharts(username: "blueslimee", period: .overall, limit: 10)
 
             #expect(response.artists.items.map(\.name) == ["Kelela"])
             #expect(response.albums.items.map(\.name) == ["Hallucinogen"])

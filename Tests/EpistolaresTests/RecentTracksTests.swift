@@ -25,7 +25,7 @@ extension AppTests {
             await mock.setAlbum(.fixture(name: "In the Zone", artist: "Britney Spears", tracks: [("Toxic", 1)]), forArtist: "Britney Spears", name: "In the Zone")
             await mock.setTrack(.fixture(name: "Toxic", userloved: true), forArtist: "Britney Spears", name: "Toxic")
 
-            let response = try await RecentTracksResolver.resolve(username: "blueslimee", limit: 50, page: 1, db: app.db, lastFM: mock, logger: Logger(label: "test"))
+            let response = try await Catalog(db: app.db, lastFM: mock).recentTracks(username: "blueslimee", limit: 50, page: 1)
 
             #expect(response.items.count == 2)
 
@@ -59,7 +59,7 @@ extension AppTests {
             await mock.setArtist(.fixture(name: "Some Artist"), forName: "Some Artist")
             await mock.setTrack(.fixture(name: "Some Track"), forArtist: "Some Artist", name: "Some Track")
 
-            let response = try await RecentTracksResolver.resolve(username: "blueslimee", limit: 50, page: 1, db: app.db, lastFM: mock, logger: Logger(label: "test"))
+            let response = try await Catalog(db: app.db, lastFM: mock).recentTracks(username: "blueslimee", limit: 50, page: 1)
 
             #expect(response.items.count == 1)
             #expect(response.items[0].track.name == "Some Track")

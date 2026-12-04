@@ -34,7 +34,7 @@ func configure(_ app: Application) async throws {
     }
     app.lastFM = LastFMClient(client: app.client, apiKey: apiKey, apiSecret: apiSecret)
     app.presence = PresenceStore()
-    app.logger.info("Using Last.fm service account", metadata: ["username": .string(LastFMSync.serviceUsername)])
+    app.logger.info("Using Last.fm service account", metadata: ["username": .string(Catalog.serviceUsername)])
 
     app.migrations.add(CreateCover())
     app.migrations.add(CreateTag())

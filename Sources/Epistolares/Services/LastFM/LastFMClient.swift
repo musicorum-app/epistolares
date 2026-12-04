@@ -144,12 +144,12 @@ extension Application {
 }
 
 extension Request {
-    func validateLastFMUsername(_ username: String?, endpoint: String) async throws {
+    func validateLastFMUsername(_ username: String?) async throws {
         guard let username else { return }
         do {
             try await application.lastFM.validateUsername(username)
         } catch LastFMError.notFound {
-            logger.warning("\(endpoint): invalid username", metadata: ["username": .string(username)])
+            logger.warning("invalid username", metadata: ["username": .string(username)])
             throw Abort(.badRequest, reason: "Invalid Last.fm username")
         }
     }

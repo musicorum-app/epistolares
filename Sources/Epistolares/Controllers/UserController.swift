@@ -13,70 +13,41 @@ struct UserController: RouteCollection {
     @Sendable
     func charts(req: Request) async throws -> ChartsResponseDTO {
         let query = try req.query.decode(ChartsQuery.self)
-        try await req.validateLastFMUsername(query.username, endpoint: "user/charts")
-
-        do {
-            return try await ChartsResolver.resolve(
-                type: query.type,
-                username: query.username,
-                period: query.period,
-                limit: clampedLimit(query.limit, default: 50),
-                page: clampedPage(query.page),
-                db: req.db,
-                lastFM: req.application.lastFM,
-                logger: req.logger
-            )
-        } catch LastFMError.notFound {
-            req.logger.info("user/charts: not found", metadata: ["username": .string(query.username), "type": .string(query.type.rawValue)])
-            throw Abort(.notFound)
-        }
+        try await req.validateLastFMUsername(query.username)
+        let page = Page(limit: query.limit, page: query.page, defaultLimit: 50)
+        return try await req.catalog.charts(type: query.type, username: query.username, period: query.period, limit: page.limit, page: page.page)
     }
 
     @Sendable
     func chartsAll(req: Request) async throws -> ChartsAllResponseDTO {
         let query = try req.query.decode(ChartsAllQuery.self)
-        try await req.validateLastFMUsername(query.username, endpoint: "user/charts/all")
-
-        do {
-            return try await ChartsResolver.resolveAll(
-                username: query.username,
-                period: query.period,
-                limit: clampedLimit(query.limit, default: 50),
-                db: req.db,
-                lastFM: req.application.lastFM,
-                logger: req.logger
-            )
-        } catch LastFMError.notFound {
-            req.logger.info("user/charts/all: not found", metadata: ["username": .string(query.username)])
-            throw Abort(.notFound)
-        }
+        try await req.validateLastFMUsername(query.username)
+        let page = Page(limit: query.limit, page: 1, defaultLimit: 50)
+        return try await req.catalog.allCharts(username: query.username, period: query.period, limit: page.limit)
     }
 
     @Sendable
     func recentTracks(req: Request) async throws -> RecentTracksResponseDTO {
         let query = try req.query.decode(RecentTracksQuery.self)
-        try await req.validateLastFMUsername(query.username, endpoint: "user/recent-tracks")
-
-        do {
-            return try await RecentTracksResolver.resolve(
-                username: query.username,
-                limit: clampedLimit(query.limit, default: 5),
-                page: clampedPage(query.page),
-                db: req.db,
-                lastFM: req.application.lastFM,
-                logger: req.logger
-            )
-        } catch LastFMError.notFound {
-            req.logger.info("user/recent-tracks: not found", metadata: ["username": .string(query.username)])
-            throw Abort(.notFound)
-        }
+        try await req.validateLastFMUsername(query.username)
+        let page = Page(limit: query.limit, page: query.page, defaultLimit: 5)
+        return try await req.catalog.recentTracks(username: query.username, limit: page.limit, page: page.page)
     }
+}
 
-    private func clampedLimit(_ limit: Int?, default defaultValue: Int, max maxValue: Int = 100) -> Int {
-        min(max(limit ?? defaultValue, 1), maxValue)
+struct Page {
+    let limit: Int
+    let page: Int
+
+    init(limit: Int?, page: Int?, defaultLimit: Int, maxLimit: Int = 100) {
+        self.limit = min(max(limit ?? defaultLimit, 1), maxLimit)
+        self.page = max(page ?? 1, 1)
     }
+}
 
-    private func clampedPage(_ page: Int?) -> Int {
-        max(page ?? 1, 1)
+extension Request {
+    func find<M: Model>(_ type: M.Type, _ id: M.IDValue) async throws -> M {
+        guard let model = try await M.find(id, on: db) else { throw Abort(.notFound) }
+        return model
     }
 }
