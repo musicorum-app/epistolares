@@ -47,6 +47,7 @@ func configure(_ app: Application) async throws {
     app.migrations.add(CreateSimilarArtists())
     app.migrations.add(CreateUserScrobbles())
     app.migrations.add(CreateUserPresenceKey())
+    app.migrations.add(AddAlbumArtistIndex())
 
     // register routes
     try routes(app)
